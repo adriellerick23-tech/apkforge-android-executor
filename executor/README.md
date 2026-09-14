@@ -7,8 +7,8 @@ Este diretório contém o executor Android próprio. Ele deve rodar como um serv
 | Componente | Responsabilidade | Regra de isolamento |
 | --- | --- | --- |
 | API APKForge | valida origem, grava conversão e expõe job pendente | aceita callbacks somente com assinatura HMAC |
-| Storage S3 | guarda fonte, ícone, projeto intermediário e APK | banco guarda apenas metadados e chaves |
-| Worker Android | baixa uma entrada validada, monta o template, executa Gradle e envia o APK | um diretório temporário e usuário sem privilégios por job |
+| Storage S3 | guarda fonte, ícone, projeto intermediário e APK/AAB | banco guarda apenas metadados e chaves |
+| Worker Android | baixa uma entrada validada, monta o template, executa Gradle e envia o APK ou AAB solicitado | um diretório temporário e usuário sem privilégios por job |
 | Notificador | informa conclusão ou falha ao usuário | nunca inclui URLs privadas ou tokens no corpo da mensagem |
 
 ## Contrato de job v1
@@ -27,6 +27,7 @@ O payload mínimo de submissão é:
   "packageId": "com.example.app",
   "version": "1.0.0",
   "openMode": "webview|local",
+  "outputFormat": "apk|aab",
   "attempt": 1
 }
 ```
@@ -37,7 +38,7 @@ O worker deve publicar eventos idempotentes em `queued`, `validating`, `building
 
 A entrada deve ser baixada por chave de storage, nunca por caminho de arquivo fornecido pelo usuário. Para URL, o worker deve aceitar apenas HTTPS, bloquear IPs privados e seguir no máximo três redirecionamentos. Para ZIP, é obrigatório validar extensão, tamanho total, número de arquivos, tamanho expandido, traversal (`../`) e links simbólicos antes de extrair. O conteúdo local deve conter `index.html`; PWA deve conter um manifest válido e uma página de entrada.
 
-Cada job usa um diretório temporário com permissões restritas. O worker encerra o subprocesso Gradle em timeout, remove o diretório em `finally`, não executa scripts da origem e copia somente o APK produzido pelo template. O APK é verificado por existência, tamanho mínimo e hash antes de ser enviado ao storage.
+Cada job usa um diretório temporário com permissões restritas. O worker encerra o subprocesso Gradle em timeout, remove o diretório em `finally`, não executa scripts da origem e copia somente o artifact produzido pelo template. O APK ou AAB é verificado por existência, tamanho mínimo e hash antes de ser enviado ao storage.
 
 ## Requisitos do host
 
@@ -62,7 +63,7 @@ Os segredos `APKFORGE_WORKER_TOKEN` e `APKFORGE_CALLBACK_SECRET` já foram provi
 
 ## Execução gratuita via GitHub Actions
 
-O repositório público `adriellerick23-tech/apkforge-android-executor` contém o workflow `APKForge Android Build`. Para disparar manualmente, abra a aba **Actions**, selecione o workflow, clique em **Run workflow**, escolha a branch `main` e informe `job_id`, `package_id`, `app_name`, `version_name` e, para WebView, uma `source_url` HTTPS. Ao concluir, o APK debug e o arquivo de checksum ficam disponíveis em **Artifacts** por 7 dias.
+O repositório público `adriellerick23-tech/apkforge-android-executor` contém o workflow `APKForge Android Build`. Para disparar manualmente, abra a aba **Actions**, selecione o workflow, clique em **Run workflow**, escolha a branch `main` e informe `job_id`, `package_id`, `app_name`, `version_name` e, para WebView, uma `source_url` HTTPS. Ao concluir, o artifact selecionado (`.apk` para instalação direta ou `.aab` para Google Play) e o arquivo de checksum ficam disponíveis em **Artifacts** por 7 dias. O AAB é baixado pelo APKForge, mas o envio final à Play Console continua manual; a integração com a conta Google Play não está habilitada.
 
 Os secrets do repositório foram validados com sucesso e aparecem apenas pelos nomes `APKFORGE_WORKER_TOKEN` e `APKFORGE_CALLBACK_SECRET`; os valores não são registrados neste arquivo, no histórico Git ou nos logs.
 

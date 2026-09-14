@@ -31,6 +31,14 @@ on:
         description: "webview ou local"
         required: true
         type: string
+      output_format:
+        description: "Formato de saída apk ou aab"
+        required: true
+        default: "apk"
+        type: choice
+        options:
+          - apk
+          - aab
       run_runtime_smoke:
         description: "Instalar e abrir no emulador Android"
         required: false
@@ -57,6 +65,7 @@ jobs:
       SOURCE_URL: ${{ inputs.source_url }}
       ICON_URL: ${{ inputs.icon_url }}
       SOURCE_MODE: ${{ inputs.source_mode }}
+      OUTPUT_FORMAT: ${{ inputs.output_format }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -125,19 +134,26 @@ jobs:
           m.write_text(manifest)
           PY
 
-      - name: Build debug APK
+      - name: Validate output format
+        run: test "$OUTPUT_FORMAT" = apk -o "$OUTPUT_FORMAT" = aab
+      - name: Build selected Android artifact
         working-directory: executor/templates/webview
-        run: gradle --no-daemon assembleDebug
+        run: |
+          if [ "$OUTPUT_FORMAT" = "aab" ]; then
+            gradle --no-daemon bundleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
 
       - name: Enable KVM for Android emulator
-        if: ${{ inputs.run_runtime_smoke == true }}
+        if: ${{ inputs.run_runtime_smoke == true && inputs.output_format == 'apk' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Runtime smoke test on Android emulator
-        if: ${{ inputs.run_runtime_smoke == true }}
+        if: ${{ inputs.run_runtime_smoke == true && inputs.output_format == 'apk' }}
         timeout-minutes: 10
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -155,20 +171,28 @@ jobs:
             sleep 5
             timeout 30s adb shell pidof "$APP_PACKAGE" || { adb logcat -d | tail -n 240; exit 1; }
 
-      - name: Validate APK and compute digest
+      - name: Validate selected artifact and compute digest
         working-directory: executor/templates/webview
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          file app/build/outputs/apk/debug/app-debug.apk
-          (cd app/build/outputs/apk/debug && sha256sum app-debug.apk) | tee app/build/outputs/apk/debug/app-debug.apk.sha256
+          if [ "$OUTPUT_FORMAT" = "aab" ]; then
+            test -s app/build/outputs/bundle/debug/app-debug.aab
+            file app/build/outputs/bundle/debug/app-debug.aab
+            (cd app/build/outputs/bundle/debug && sha256sum app-debug.aab) | tee app/build/outputs/bundle/debug/app-debug.aab.sha256
+          else
+            test -s app/build/outputs/apk/debug/app-debug.apk
+            file app/build/outputs/apk/debug/app-debug.apk
+            (cd app/build/outputs/apk/debug && sha256sum app-debug.apk) | tee app/build/outputs/apk/debug/app-debug.apk.sha256
+          fi
 
-      - name: Upload APK artifact
+      - name: Upload selected Android artifact
         uses: actions/upload-artifact@v7
         with:
           name: apkforge-${{ env.JOB_ID }}
           path: |
             executor/templates/webview/app/build/outputs/apk/debug/app-debug.apk
             executor/templates/webview/app/build/outputs/apk/debug/app-debug.apk.sha256
+            executor/templates/webview/app/build/outputs/bundle/debug/app-debug.aab
+            executor/templates/webview/app/build/outputs/bundle/debug/app-debug.aab.sha256
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
