@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
             view.getSettings().setSafeBrowsingEnabled(true);
 
             final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                    .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                    .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this))
                     .build();
             view.setWebViewClient(new WebViewClient() {
                 @Override
@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
             String mode = BuildConfig.APKFORGE_MODE;
             String target = BuildConfig.APKFORGE_URL;
             if ("local".equals(mode)) {
-                view.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+                view.loadUrl("https://appassets.androidplatform.net/index.html");
             } else if (target != null && target.startsWith("https://")) {
                 view.loadUrl(target);
             } else {
